@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#172a29" />
+    <title>Aetheria · The Living Fairytale City</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23263735'/%3E%3Cpath fill='%23ead2a0' d='m16 3 4 12 8 10-12-5-12 5 8-10Z'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <canvas id="world" tabindex="0" aria-label="Interactive 3D world of Aetheria"></canvas>
+    <div id="shade"></div>
+    <header>
+      <div class="sigil" aria-hidden="true">✧</div>
+      <span>AETHERIA</span>
+      <div class="line"></div>
+      <small>Valley atlas</small>
+    </header>
+    <button id="help" aria-label="Show controls" title="Controls">?</button>
+    <section id="intro">
+      <div class="rule"><i></i><span>✧</span><i></i></div>
+      <h1>Aetheria</h1>
+      <p>The Living Fairytale City</p>
+      <div class="actions">
+        <button id="explore" disabled>Explore World</button
+        ><button id="tour" disabled><span class="play">▷</span> Guided tour</button>
+      </div>
+      <div id="loading" role="status">Opening the valley…</div>
+    </section>
+    <div id="hud" hidden>
+      <div id="district"></div>
+      <div id="mode"></div>
+    </div>
+    <div id="crosshair" hidden></div>
+    <div id="prompt" hidden></div>
+    <nav id="toolbar">
+      <button id="aerial" disabled>Aerial view</button
+      ><button id="playtour" hidden>Guided tour</button
+      ><button id="takeover" hidden>Take control</button>
+    </nav>
+    <dialog id="panel">
+      <h2 id="panelTitle">Field controls</h2>
+      <div class="controls">
+        <b>On foot</b
+        ><span
+          >WASD to walk · Mouse to look<br />Shift to sprint · Space to jump<br />E to interact · R
+          to return to entrance</span
+        ><b>In the air</b
+        ><span
+          >Drag to orbit · Right-drag to pan<br />Scroll to zoom · WASD to move<br />R / F to rise
+          or descend</span
+        ><b>Anywhere</b><span>V to switch view · Esc to pause</span>
+      </div>
+      <button id="resume">Return to world</button>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

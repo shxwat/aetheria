@@ -1,0 +1,250 @@
+:root {
+  color-scheme: dark;
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #fff4d6;
+  background: #4c5259;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+#world,
+#shade {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#world {
+  outline: none;
+  touch-action: none;
+}
+#shade {
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, rgba(11, 22, 25, 0.78), transparent 39%),
+    linear-gradient(128deg, rgba(21, 29, 34, 0.38), transparent 33%);
+  transition: opacity 0.7s;
+}
+body.entered #shade {
+  opacity: 0.3;
+}
+header,
+#help,
+#intro,
+#hud,
+#prompt,
+#toolbar,
+#crosshair {
+  position: fixed;
+}
+header {
+  top: 30px;
+  left: 36px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  text-shadow: 0 2px 6px #1c3029;
+  font-size: 15px;
+  letter-spacing: 3.5px;
+}
+header small {
+  font: italic 15px Georgia;
+  letter-spacing: 0.2px;
+}
+.sigil {
+  border: 1px solid #f2dba2;
+  border-radius: 50%;
+  width: 31px;
+  height: 31px;
+  line-height: 29px;
+  font-size: 26px;
+  text-align: center;
+  letter-spacing: 0;
+}
+.line {
+  height: 16px;
+  width: 1px;
+  background: #f1ddb293;
+}
+button {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+#help {
+  right: 28px;
+  top: 26px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #e8d3aa99;
+  background: #1b302e88;
+  font: italic 18px Georgia;
+}
+#intro {
+  bottom: 42px;
+  left: clamp(27px, 4.8vw, 85px);
+  text-shadow: 0 2px 20px #152320aa;
+}
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #f2d399;
+  width: 95px;
+}
+.rule i {
+  height: 1px;
+  background: #eed39a;
+  flex: 1;
+}
+h1 {
+  font-size: clamp(60px, 7.5vw, 128px);
+  font-weight: 400;
+  line-height: 0.96;
+  letter-spacing: -0.059em;
+  margin: 7px 0 9px;
+}
+#intro p {
+  font-size: clamp(15px, 1.6vw, 24px);
+  letter-spacing: 0.055em;
+  margin: 0 0 20px;
+  font-style: italic;
+}
+.actions,
+#toolbar {
+  display: flex;
+  gap: 9px;
+}
+.actions button,
+#toolbar button,
+dialog button {
+  border: 1px solid #eed5a67d;
+  border-radius: 4px;
+  background: #192f30d9;
+  padding: 11px 20px;
+  font: 600 14px/1.2 system-ui;
+  box-shadow: 0 3px 14px #0002;
+}
+.actions #explore,
+dialog button {
+  background: #f0d9aa;
+  color: #283330;
+  border-color: #f6e3be;
+}
+.play {
+  margin-right: 4px;
+}
+.actions button:hover,
+nav button:hover {
+  filter: brightness(1.15);
+}
+#loading {
+  font: 13px system-ui;
+  color: #f4e1bd;
+  margin-top: 8px;
+}
+#toolbar {
+  bottom: 29px;
+  right: 29px;
+}
+#toolbar button {
+  font-size: 13px;
+  padding: 9px 13px;
+}
+#hud {
+  bottom: 28px;
+  left: 34px;
+  text-shadow: 0 2px 8px #111;
+}
+#district {
+  font-size: 27px;
+  font-style: italic;
+}
+#mode {
+  font: 12px system-ui;
+  letter-spacing: 0.05em;
+  margin-top: 4px;
+}
+#prompt {
+  bottom: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border: 1px solid #eddaaa80;
+  border-radius: 4px;
+  background: #1c302de8;
+  font: 15px system-ui;
+}
+#crosshair {
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff9;
+  box-shadow: 0 0 2px #333;
+}
+dialog {
+  max-width: 90vw;
+  width: 380px;
+  border: 1px solid #b8a478;
+  padding: 30px;
+  background: #223331f5;
+  color: #faebca;
+  border-radius: 8px;
+}
+dialog::backdrop {
+  background: #10212477;
+  backdrop-filter: blur(3px);
+}
+dialog h2 {
+  font: normal 34px Georgia;
+  margin: 0 0 20px;
+}
+.controls {
+  display: grid;
+  gap: 6px;
+  font: 14px/1.6 system-ui;
+  margin-bottom: 22px;
+}
+.controls b {
+  color: #e9c98d;
+  margin-top: 7px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  header {
+    top: 18px;
+    left: 18px;
+  }
+  #help {
+    top: 16px;
+    right: 16px;
+  }
+  #intro {
+    bottom: 65px;
+  }
+  #toolbar {
+    right: 12px;
+    bottom: 12px;
+  }
+  #hud {
+    left: 14px;
+    bottom: 55px;
+  }
+}

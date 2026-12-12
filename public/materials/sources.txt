@@ -1,0 +1,9 @@
+PBR surface color and normal maps sourced from Poly Haven, released under CC0. Color maps graded for the Aetheria material palette.
+https://polyhaven.com/license
+
+Ashlar masonry: https://polyhaven.com/a/sandstone_blocks_05
+Timber: https://polyhaven.com/a/weathered_brown_planks
+Slate tiles: https://polyhaven.com/a/roof_slates_02
+Limewash: https://polyhaven.com/a/rough_plaster_brick_04
+Paving: https://polyhaven.com/a/mossy_cobblestone
+Botanical foliage atlases: generated for Aetheria with OpenAI image generation; sources are art/foliage-leaf-atlas-source.png and art/foliage-atlas-source.png. Run art/build_botanical_atlas.py to rebuild the close and distance foliage maps.

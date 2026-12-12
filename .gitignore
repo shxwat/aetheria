@@ -1,0 +1,13 @@
+node_modules
+dist
+.DS_Store
+
+validation/
+making-of/*.mp4
+
+__pycache__/
+*.py[cod]
+*.blend[0-9]*
+.env
+.env.*
+!.env.example
