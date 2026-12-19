@@ -4,13 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#172a29" />
+    <link rel="preload" as="image" href="/valley.webp" />
+    <link rel="stylesheet" href="/src/style.css" />
     <title>Aetheria · The Living Fairytale City</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23263735'/%3E%3Cpath fill='%23ead2a0' d='m16 3 4 12 8 10-12-5-12 5 8-10Z'/%3E%3C/svg%3E"
     />
   </head>
-  <body>
+  <body class="loading">
+    <img id="poster" alt="" src="/valley.webp" fetchpriority="high" />
     <canvas id="world" tabindex="0" aria-label="Interactive 3D world of Aetheria"></canvas>
     <div id="shade"></div>
     <header>
@@ -19,42 +22,59 @@
       <div class="line"></div>
       <small>Valley atlas</small>
     </header>
-    <button id="help" aria-label="Show controls" title="Controls">?</button>
-    <section id="intro">
-      <div class="rule"><i></i><span>✧</span><i></i></div>
-      <h1>Aetheria</h1>
-      <p>The Living Fairytale City</p>
-      <div class="actions">
-        <button id="explore" disabled>Explore World</button
-        ><button id="tour" disabled><span class="play">▷</span> Guided tour</button>
-      </div>
+    <button id="sky" disabled title="Change sky (N)">☾ Aurora night</button>
+    <button id="help" disabled aria-label="Show controls" title="Controls">?</button>
+    <section id="arrival">
       <div id="loading" role="status">Opening the valley…</div>
+      <progress id="progress" max="1" value="0" aria-label="Loading the valley"></progress>
+      <button id="retry" hidden>Try again</button>
     </section>
     <div id="hud" hidden>
-      <div id="district"></div>
+      <div id="district">Aetheria Valley</div>
       <div id="mode"></div>
     </div>
     <div id="crosshair" hidden></div>
     <div id="prompt" hidden></div>
-    <nav id="toolbar">
-      <button id="aerial" disabled>Aerial view</button
+    <nav id="toolbar" hidden>
+      <button id="palace">Palace</button><button id="aerial" disabled>Aerial view</button
       ><button id="playtour" hidden>Guided tour</button
       ><button id="takeover" hidden>Take control</button>
     </nav>
-    <dialog id="panel">
+    <dialog id="panel" aria-labelledby="panelTitle">
+      <div class="ornament" aria-hidden="true">✧</div>
       <h2 id="panelTitle">Field controls</h2>
-      <div class="controls">
-        <b>On foot</b
-        ><span
-          >WASD to walk · Mouse to look<br />Shift to sprint · Space to jump<br />E to interact · R
-          to return to entrance</span
-        ><b>In the air</b
-        ><span
-          >Drag to orbit · Right-drag to pan<br />Scroll to zoom · WASD to move<br />R / F to rise
-          or descend</span
-        ><b>Anywhere</b><span>V to switch view · Esc to pause</span>
+      <fieldset class="guide">
+        <legend>Movement controls</legend>
+        <label><input type="radio" name="guide" value="walk" />On foot</label>
+        <label><input type="radio" name="guide" value="aerial" checked />In the air</label>
+      </fieldset>
+      <dl id="movement"></dl>
+      <div class="shortcuts">
+        <span><kbd>N</kbd> Sky</span><span><kbd>V</kbd> View</span><span><kbd>Esc</kbd> Pause</span>
       </div>
-      <button id="resume">Return to world</button>
+      <label class="exposure" for="brightness"
+        ><svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"
+          /></svg
+        >Brightness <output id="brightnessValue" for="brightness">92%</output></label
+      >
+      <input id="brightness" type="range" min="45" max="115" value="92" />
+      <button id="resume" autofocus>
+        <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
+          <path fill="currentColor" d="M1 1l10 6-10 6z" /></svg
+        >Return to world
+      </button>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

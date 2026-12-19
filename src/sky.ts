@@ -1,8 +1,9 @@
+import { createRandom } from './random';
 import * as T from 'three';
 
-/** Direction of the visible sun disc: low over the eastern range, right of the castle. */
-export const sunDisc = new T.Vector3(0.56, 0.17, -0.81).normalize();
-/** Direction the key light arrives from: higher than the disc so streets stay lit. */
+/** Moon position over the eastern range. */
+export const moonDirection = new T.Vector3(0.56, 0.245, -0.81).normalize();
+/** Key light azimuth matches the panorama. */
 export const sunLight = new T.Vector3(66, 46, -30);
 export const hazeColor = new T.Color('#efc6b4');
 
@@ -14,44 +15,52 @@ float fbm(vec2 p){float s=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<6;
 `;
 
 export function goldenSky(scene: T.Scene) {
-  const uniforms = { time: { value: 0 }, sun: { value: sunDisc.clone() } };
+  const uniforms = {
+    panorama: { value: scene.environment },
+    yaw: { value: scene.environmentRotation.y },
+    night: { value: 0 },
+    time: { value: 0 },
+    sun: { value: moonDirection.clone() },
+  };
   const material = new T.ShaderMaterial({
     uniforms,
     side: T.BackSide,
     depthWrite: false,
     fog: false,
-    vertexShader: `varying vec3 dir;void main(){dir=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
-    fragmentShader: `uniform float time;uniform vec3 sun;varying vec3 dir;${glsl}
+    vertexShader: `varying vec3 dir;void main(){dir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
+    fragmentShader: `uniform sampler2D panorama; uniform float yaw, night, time;uniform vec3 sun;varying vec3 dir;${glsl}
     void main(){
-      vec3 d=normalize(dir);float h=d.y,mu=dot(d,sun);
-      float sunSide=.5+.5*dot(normalize(d.xz),normalize(sun.xz));
-      // Painted golden-hour gradient: honey horizon, rose band, lilac and a soft blue crown.
-      vec3 horizon=mix(vec3(1.,.66,.50),vec3(1.,.76,.40),sunSide);
-      vec3 rose=vec3(.98,.56,.62),lilac=vec3(.56,.58,.90),crown=vec3(.26,.42,.86);
-      float y=max(h,0.);
-      vec3 col=mix(horizon,rose,smoothstep(.0,.16,y));
-      col=mix(col,lilac,smoothstep(.10,.26,y));
-      col=mix(col,crown,smoothstep(.34,.85,y));
-      col=mix(col,vec3(1.,.83,.62),(1.-smoothstep(-.05,.05,h))*.6);
-      // Sun glow and disc.
-      float glow=pow(max(mu,0.),6.)*.55+pow(max(mu,0.),48.)*1.1;
-      col+=vec3(1.,.66,.34)*glow;
-      col+=vec3(14.,10.5,6.)*smoothstep(.9991,.9996,mu);
-      // Billowing clouds on a curved plane, lit from the sun side.
-      vec2 uv=d.xz/(h+.14)*1.6;uv+=vec2(time*.004,time*.0015);
-      vec2 warp=vec2(fbm(uv*1.3+3.1),fbm(uv*1.3-7.4));
-      float n=fbm(uv*1.7+warp*1.6);
-      float band=smoothstep(.02,.12,h)*(1.-smoothstep(.55,.95,h));
-      float cover=smoothstep(.40,.60,n)*band;
-      float thick=smoothstep(.5,.75,n);
-      float lit=clamp(.45+.55*(fbm(uv*1.7+warp*1.6+sun.xz*.12)-n)*6.+.35*sunSide,0.,1.);
-      vec3 shade=mix(vec3(.80,.52,.68),vec3(.98,.58,.66),sunSide);
-      vec3 bright=mix(vec3(1.,.80,.76),vec3(1.,.80,.52),sunSide)*1.15;
-      vec3 cloud=mix(shade,bright,lit);
-      cloud+=vec3(1.,.72,.4)*pow(max(mu,0.),10.)*(1.-thick)*1.4;
-      col=mix(col,cloud,cover*(.75+.25*thick));
-      // Low haze bank that the mountains melt into.
-      col=mix(col,vec3(1.,.82,.72),(1.-smoothstep(0.,.07,abs(h)))*.45);
+      vec3 d=normalize(dir);float h=d.y, y=max(h,0.);
+      vec2 uv=vec2((atan(d.z,d.x)+yaw)*.15915494+.5,asin(clamp(h,0.,1.))*.31830989+.5);
+      vec3 sky=texture2D(panorama,uv).rgb;
+      vec3 col=sky*vec3(1.25,1.08,.95);
+      col=mix(vec3(.82,.76,.65),col,smoothstep(-.025,.09,h));
+      if(night > .001){
+        vec3 dusk=mix(vec3(.32,.07,.19),vec3(.023,.031,.126),smoothstep(.01,.32,y));
+        dusk=mix(dusk,vec3(.003,.006,.04),smoothstep(.28,.8,y));
+        // Project onto a plane below the sphere to avoid a seam through the stars.
+        vec2 cell=d.xz/(1.+y)*320.;
+        float seed=h21(floor(cell));
+        float spark=1.-smoothstep(.0,.13,length(fract(cell)-.5));
+        dusk+=vec3(.8,.9,1.)*spark*step(.966,seed)*(.9+.55*sin(seed*425.+time*1.8));
+        // Two folded curtains with fine vertical rays and a luminous lower edge.
+        float a=atan(d.x,-d.z);
+        for(int i=0;i<2;i++){
+          float u=a+float(i)*1.7;
+          float fold=sin(4.*u+time*.13)+.42*sin(11.*u-time*.16);
+          float edge=.27+.095*fold+.08*float(i)+.022*sin(23.*u+fold);
+          float v=h-edge;
+          float ray=vnoise(vec2(140.*u+fold*4.,time*.26));
+          float veil=smoothstep(-.025,.015,v)*exp(-max(v,0.)*12.)*(.4+.6*ray);
+          dusk+=mix(vec3(.012,.55,.42),vec3(.28,.055,.56),smoothstep(.0,.16,v))*veil;
+        }
+        dusk=mix(dusk,vec3(.11,.10,.19),smoothstep(.33,1.7,sky.g)*.35);
+        float r=length(d-sun);
+        dusk+=vec3(.19,.32,.72)*exp(-r*14.);
+        float maria=fbm((d.xy-sun.xy)*85.);
+        dusk+=vec3(.79,.99,1.28)*(.15+1.45*maria)*(1.-smoothstep(.048,.049,r));
+        col=mix(col,dusk,night);
+      }
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -63,15 +72,15 @@ export function goldenSky(scene: T.Scene) {
   scene.add(dome);
   scene.background = new T.Color('#f2c2a8');
   scene.fog = new T.FogExp2(hazeColor, 0.0019);
-  return (t: number) => {
+  return (t: number, night: number) => {
+    uniforms.night.value = night;
     uniforms.time.value = t;
   };
 }
 
 /** Soft billboard cloud puffs: mist that wraps the castle crag and the mountain feet. */
 export function mistBanks(scene: T.Scene, spots: [number, number, number, number][]) {
-  let seed = 91;
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const rand = createRandom(91);
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
@@ -92,7 +101,7 @@ export function mistBanks(scene: T.Scene, spots: [number, number, number, number
     color: '#fff1ea',
     transparent: true,
     depthWrite: false,
-    opacity: 0.82,
+    opacity: 0.135,
     fog: true,
   });
   const group = new T.Group();
@@ -106,11 +115,65 @@ export function mistBanks(scene: T.Scene, spots: [number, number, number, number
         z + (rand() - 0.5) * size * 0.5,
       );
       s.scale.set(size * (1 + rand() * 0.6), size * 0.42 * (1 + rand() * 0.4), 1);
+      s.userData.origin = s.position.x;
       s.userData.drift = rand() * 6;
       group.add(s);
     }
   return (t: number) =>
     group.children.forEach((s) => {
-      s.position.x += Math.sin(t * 0.05 + s.userData.drift) * 0.003;
+      s.position.x = s.userData.origin + Math.sin(t * 0.05 + s.userData.drift) * 2;
     });
+}
+
+export function createSky(scene: T.Scene) {
+  const skyClock = goldenSky(scene);
+  const hemi = new T.HemisphereLight('#e0ecff', '#96936e', 1.55);
+  scene.add(hemi);
+  const sun = new T.DirectionalLight('#ffdcab', 3.1);
+  sun.position.copy(sunLight);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(3072, 3072);
+  Object.assign(sun.shadow.camera, {
+    left: -66,
+    right: 66,
+    top: 66,
+    bottom: -66,
+    near: 0.1,
+    far: 230,
+  });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.bias = 0.00025;
+  sun.shadow.radius = 1.6;
+  scene.add(sun);
+  // Soft rose bounce from the viewer's side keeps street-facing walls painted, never black.
+  const fill = new T.DirectionalLight('#ffede0', 0.75);
+  fill.position.set(-40, 30, 70);
+  scene.add(fill);
+  let night = false,
+    phase = 0;
+  const lights = [hemi, sun, fill];
+  const daylight = lights.map((light) => light.color.clone());
+  const moonlight = ['#a5baff', '#98ccff', '#b4c5ea'].map((c) => new T.Color(c));
+  const haze = new T.Color('#495681');
+  const fog = scene.fog as T.FogExp2;
+  const dayFog = fog.color.clone();
+  const ground = hemi.groundColor.clone(),
+    moonGround = new T.Color('#493779');
+  return {
+    toggleNight: () => (night = !night),
+    update(t: number, dt: number) {
+      phase = T.MathUtils.damp(phase, Number(night), 2.6, dt);
+      lights.forEach((light, i) => light.color.lerpColors(daylight[i], moonlight[i], phase));
+      hemi.groundColor.lerpColors(ground, moonGround, phase);
+      hemi.intensity = 0.76 - 0.06 * phase;
+      sun.intensity = 3.1 - 1.95 * phase;
+      fill.intensity = 0.24 - 0.04 * phase;
+      scene.environmentIntensity = 0.68 - 0.53 * phase;
+      fog.color.lerpColors(dayFog, haze, phase);
+      fog.density = 0.0019 + 0.0017 * phase;
+      skyClock(t, phase);
+      return phase;
+    },
+  };
 }

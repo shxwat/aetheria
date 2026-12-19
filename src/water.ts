@@ -1,3 +1,5 @@
+import { sill, sluices, westFace } from './spillway';
+import { createRandom } from './random';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
@@ -25,8 +27,7 @@ function surfaceNormals() {
   const size = 256,
     data = new Uint8Array(size * size * 4),
     samples: { u: number; v: number; amplitude: number; phase: number }[] = [];
-  let seed = 7301;
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const rand = createRandom(7301);
   for (let k = 0; k < 27; k++) {
     const scale = 2 + Math.floor(k * 0.6);
     samples.push({
@@ -63,7 +64,12 @@ function surfaceNormals() {
   return texture;
 }
 
-function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) {
+function river(
+  scene: T.Scene,
+  terrain: RiverTerrain,
+  clock: T.IUniform<number>,
+  night: T.IUniform<number>,
+) {
   const positions: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
@@ -93,12 +99,13 @@ function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) 
     color: { value: new T.Color() },
     rippleMap: { value: null as T.Texture | null },
     clock: { value: 0 },
+    night: { value: 1 },
     lightDir: { value: point(72, 49, 19).normalize() },
   };
   const water = new Reflector(geo, {
     color: 0xffffff,
-    textureWidth: 512,
-    textureHeight: 320,
+    textureWidth: 896,
+    textureHeight: 560,
     multisample: 0,
     clipBias: 0.0015,
     shader: {
@@ -121,7 +128,7 @@ function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) 
         #include <shadowmap_vertex>
         #include <fog_vertex>
       }`,
-      fragmentShader: `uniform sampler2D tDiffuse,rippleMap;uniform float clock;uniform vec3 lightDir;
+      fragmentShader: `uniform sampler2D tDiffuse,rippleMap;uniform float clock, night;uniform vec3 lightDir;
       varying vec4 reflectionUV;varying vec3 P;varying float bank;
       #include <common>
       #include <packing>
@@ -132,33 +139,47 @@ function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) 
       ${noise}
       void main(){
         vec2 p=P.xz;
-        float t=clock;float bend=sin(p.y*.23+p.x*.17+t*.15);
-        vec2 a=texture2D(rippleMap,p*.12+vec2(bend*.04,-t*.036)).rg*2.-1.;
-        vec2 b=texture2D(rippleMap,mat2(.80,-.60,.60,.80)*p*.39+vec2(t*.014,-t*.068)).rg*2.-1.;
-        vec2 wind=vec2(cos(p.x*5.1+p.y*2.3+t*1.15),sin(p.y*4.4-p.x*1.8-t*.92))*.035;
-        vec2 wave=a*.38+b*.15+wind;
+        float t=clock;
+        float d=distance(cameraPosition,P);
+        // The terrain crosses the river plane 3.87 m from the channel centre.
+        float shore=bank*4.65;
+        float shallows=smoothstep(2.35,3.87,shore);
+        vec2 flow=vec2(.15*sin(p.y*.23+p.x*.17+t*.15),-.52*t+.3*shallows*sin(t*.61));
+        vec2 a=texture2D(rippleMap,(p+flow)*.135).rg*2.-1.;
+        vec2 b=texture2D(rippleMap,mat2(.80,-.60,.60,.80)*(p+flow*.62)*.34).rg*2.-1.;
+        vec2 wave=(a*.17+b*.085)*(1.-.33*shallows);
+        // Short radial waves spread from the mill spillway.
+        vec2 delta=p-vec2(5.12,14.72);
+        float r=length(delta);
+        float wake=sin(16.*r-t*6.+a.x)*exp(-.85*r);
+        wave+=delta/max(.01,r)*wake*.22;
         vec3 N=normalize(vec3(wave.x,1.,wave.y));
-        vec3 view=normalize(cameraPosition-P);
-        float d=distance(cameraPosition,P),shadow=mix(.43,1.,getShadowMask());
-        float grazing=1.-clamp(dot(N,view),0.,1.);
-        float fresnel=.09+.84*pow(grazing,3.5);
+        vec3 V=normalize(cameraPosition-P);
+        float facing=clamp(dot(N,V),0.,1.);
+        float fresnel=.045+.91*pow(1.-facing,4.);
         vec2 uv=reflectionUV.xy/reflectionUV.w;
-        vec2 offset=(a*.72+b*.38)*(.002+.072/(d+1.));
+        vec2 offset=wave*(.026+.24/(d+2.));
         vec3 reflection=texture2D(tDiffuse,clamp(uv+offset,.002,.998)).rgb;
-        float shallow=smoothstep(.39,.89,bank);
-        vec2 bed=p+.32*(a+b*.27);
-        float pebble=noise2(bed*3.1)*.68+noise2(bed*13.)*.32;
-        float causticField=noise2(bed*1.7+vec2(t*.035,-t*.06))*.68+noise2(bed*3.6+vec2(-t*.052,t*.041))*.32;
-        float caustic=smoothstep(.49,.77,causticField)*.075;
-        vec3 deep=mix(vec3(.012,.15,.17),vec3(.02,.24,.25),noise2(p*.35));
-        vec3 stones=mix(vec3(.04,.36,.34),vec3(.12,.52,.46),pebble);
-        vec3 tint=mix(deep,stones+vec3(.046,.067,.050)*caustic,shallow)*shadow;
-        vec3 surface=mix(tint,reflection,clamp(fresnel+.02,0.,.85));
-        float streak=dot(reflect(-lightDir,N),view);
-        surface+=vec3(1.,.86,.62)*(pow(max(0.,streak),220.)*1.4+pow(max(0.,streak),92.)*.7+pow(max(0.,streak),16.)*.026)*shadow;
-        float shoreNoise=noise2(p*2.9+vec2(t*.025,-t*.11));
-        float bankFoam=smoothstep(.945,.998,bank)*smoothstep(.38,.72,shoreNoise)*.22;
-        gl_FragColor=vec4(mix(surface,vec3(.69,.79,.74),bankFoam),1.);
+        float shadow=mix(.38,1.,getShadowMask());
+        vec2 bed=p+wave*.55;
+        float gravel=noise2(bed*4.)*.64+noise2(bed*19.)*.36;
+        float caustic=pow(max(0.,1.-abs(a.x+b.y)*2.),5.);
+        vec3 deep=mix(vec3(.006,.068,.078),vec3(.016,.136,.145),noise2(p*.32));
+        vec3 stones=mix(vec3(.04,.095,.083),vec3(.21,.32,.23),gravel);
+        vec3 bottom=mix(deep,stones,shallows)+vec3(.032,.08,.063)*caustic;
+        bottom*=mix(vec3(1.),vec3(.24,.33,.55),night)*shadow;
+        vec3 surface=mix(bottom,reflection,.16+.82*fresnel);
+        float streak=max(dot(reflect(-lightDir,N),V),0.);
+        vec3 light=mix(vec3(1.,.76,.48),vec3(.38,.55,1.),night);
+        // Broken foam streaks moving downstream, strongest beside the wheel.
+        vec2 stream=p+flow;
+        float froth=noise2(stream*vec2(4.,1.9))*.65+noise2(stream*vec2(19.,8.))*.35;
+        surface+=light*smoothstep(.68,.86,froth)*(.032+.19*exp(-.5*r));
+        surface+=light*(pow(streak,310.)*2.3+pow(streak,65.)*.21)*shadow;
+        float bubbles=noise2(p*vec2(9.,4.)+vec2(.1*t,-.52*t));
+        float foam=smoothstep(3.53,3.87,shore+.14*a.x)*smoothstep(.47,.79,bubbles);
+        foam+=smoothstep(.55,.93,bubbles)*exp(-1.3*r);
+        gl_FragColor=vec4(mix(surface,light*.56,clamp(foam*.56,0.,1.)),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -175,6 +196,7 @@ function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) 
   mat.side = T.DoubleSide;
   mat.uniforms.rippleMap.value = surfaceNormals();
   mat.uniforms.clock = clock;
+  mat.uniforms.night = night;
   const sun = scene.children.find((n) => n instanceof T.DirectionalLight);
   if (sun) mat.uniforms.lightDir.value.copy(sun.position).normalize();
 
@@ -183,7 +205,7 @@ function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) 
     clip = new T.Matrix4();
   const lastEye = point(Infinity, Infinity, Infinity),
     lastLook = new T.Quaternion();
-  // Frame-paced refresh: every 2nd frame while the eye moves, every 12th when still, so cost is even.
+  // Frame-paced refresh: every 2nd frame while the eye moves, every 5th when still, so cost is even.
   let tick = 0;
   water.onBeforeRender = function (renderer, world, camera, geometry, material, group) {
     const moved =
@@ -193,7 +215,7 @@ function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) 
         lastEye.distanceToSquared(camera.position) > 1.5 ||
         lastLook.angleTo(camera.quaternion) > 0.12;
     tick++;
-    if (!bigChange && tick % (moved ? 2 : 12) !== 0) return;
+    if (!world.userData.capture && !bigChange && tick % (moved ? 2 : 5) !== 0) return;
     frustum.setFromProjectionMatrix(
       clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
@@ -211,19 +233,21 @@ function river(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) 
 }
 
 interface Cascade {
+  spillway?: boolean;
   lip: T.Vector3;
   foot: T.Vector3;
   width: number;
 }
-function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number }) {
-  const falls: Cascade[] = [
-    [-46, 5.1],
-    [-39, 2.65],
-    [-36, 2.25],
-    [-53, 3.25],
-  ].map(([z, width]) => ({
-    lip: point(8.1, terrain.groundHeight(8.1, z) + 0.11, z),
-    foot: point(terrain.riverX(z) + 1.7, level + 0.035, z + 0.6),
+function cascades(
+  scene: T.Scene,
+  terrain: RiverTerrain,
+  clock: T.IUniform<number>,
+  night: T.IUniform<number>,
+) {
+  const falls: Cascade[] = sluices.map(({ z, width }) => ({
+    spillway: true,
+    lip: point(westFace + 0.39, sill, z),
+    foot: point(Math.min(2.7, terrain.riverX(z) + 0.92), level + 0.035, z),
     width,
   }));
   const { x, y, z, r } = terrain.island;
@@ -238,9 +262,8 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
     foamIdx: number[] = [];
   const spritePos: number[] = [],
     velSeeds: number[] = [];
-  let seed = 741;
-  const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  for (const { lip, foot, width } of falls) {
+  const rand = createRandom(741);
+  for (const { lip, foot, width, spillway } of falls) {
     const dir = foot.clone().sub(lip).setY(0).normalize(),
       across = point(-dir.z, 0, dir.x);
     const n = pos.length / 3;
@@ -252,10 +275,14 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
         const t = j / rows,
           u = i / columns,
           h = lip.y - foot.y;
-        const center = lip.clone().lerp(foot, 1 - (1 - t) ** 2.6);
-        center.y = lip.y - h * t * t;
+        // Hold the stream level inside the channel, then accelerate over the stone lip.
+
+        const fall = spillway ? Math.max(0, (t - 0.2) / 0.8) : t;
+        const center = lip.clone().lerp(foot, 1 - (1 - fall) ** 2.2);
+        if (spillway) center.x -= 1.38 * Math.min(1, t / 0.2) * (1 - fall);
+        center.y = lip.y - h * fall * fall;
         const edgeBreathe =
-          0.07 * Math.sin(t * 7.1 + lip.x * 0.31) + 0.035 * Math.sin(t * 15.7 + u * 8.4);
+          fall * (0.12 * Math.sin(t * 7.1 + lip.x * 0.31) + 0.085 * Math.sin(t * 15.7 + u * 8.4));
         center.addScaledVector(
           across,
           (u - 0.5) * width * (1 - 0.1 * Math.sin(t * 2.8) + t * 0.13 + edgeBreathe),
@@ -316,14 +343,14 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
     if (i) poolIdx.push(0, i, i + 1);
   }
   const poolMat = new T.ShaderMaterial({
-    uniforms: { clock },
+    uniforms: { clock, night },
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    vertexShader: `uniform float clock;varying vec2 q;void main(){q=uv;vec3 p=position;
+    vertexShader: `uniform float clock, night;varying vec2 q;void main(){q=uv;vec3 p=position;
       p.y+=.018*sin(uv.x*18.+uv.y*11.-clock*2.2)+.012*sin(uv.y*25.-clock*2.9);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-    fragmentShader: `uniform float clock;varying vec2 q;${noise}
+    fragmentShader: `uniform float clock, night;varying vec2 q;${noise}
       void main(){vec2 p=(q-.5)*2.;float r=length(p);
       float broad=noise2(p*vec2(5.2,3.4)+vec2(clock*.13,-clock*.19));
       float fine=noise2(p*vec2(20.,13.)+vec2(-clock*.24,clock*.16));
@@ -342,19 +369,23 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
   plungePool.name = 'Island waterfall plunge pool';
   scene.add(plungePool);
   const fallMat = new T.ShaderMaterial({
-    uniforms: { clock },
+    uniforms: { clock, night },
     side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
-    vertexShader: `uniform float clock;varying vec2 U;void main(){U=uv;vec3 p=position;
+    vertexShader: `uniform float clock, night;varying vec2 U;void main(){U=uv;vec3 p=position;
       p.x+=.052*sin(U.x*18.+U.y*8.-clock*2.8)*U.y;
       p.z+=.044*sin(U.x*27.-U.y*11.+clock*3.2)*U.y;
       p.y+=.014*sin(U.x*17.+U.y*5.-clock*4.2)*U.y;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-    fragmentShader: `uniform float clock;varying vec2 U;${noise}
+    fragmentShader: `uniform float clock, night;varying vec2 U;${noise}
       void main(){float u=U.x,t=U.y;
-      float time=clock;
-      float lane=u+.022*sin(t*8.-time*1.7)+.010*sin(u*15.+t*12.);
+      float time=clock*1.47;
+      // Carry fine ripples over the lip and break up the sheet as it accelerates.
+      float advected=t-time*.34;
+      float eddy=noise2(vec2(u*32.,advected*41.));
+      float chop=noise2(vec2(u*81.+eddy*3.,advected*94.));
+      float lane=(eddy-.5)*(.028+.029*t)+.009*(chop-.5)+u+.022*sin(t*8.-time*1.7)+.010*sin(u*15.+t*12.)+.024*t*(noise2(vec2(u*18.,t*14.-time*5.))-.5);
       float broad=noise2(vec2(lane*8.5,t*4.8-time*1.45));
       float streak=noise2(vec2(lane*25.+.55*sin(t*5.-time),t*10.5-time*3.4));
       float fine=noise2(vec2(lane*66.+.8*sin(t*8.+u*4.),t*22.-time*7.2));
@@ -364,12 +395,18 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
       float ribbonDetail=noise2(vec2(lane*43.+.45*sin(t*7.1+u*5.),t*12.-time*4.1));
       float threads=smoothstep(.52,.81,ribbons*.68+ribbonDetail*.32)*smoothstep(.31,.67,streak*.64+fine*.36);
       float brokenFlow=smoothstep(.24,.54,noise2(vec2(lane*34.,t*13.-time*4.8)));
-      float foam=smoothstep(.71,.99,t)*smoothstep(.42,.78,streak*.58+fine*.42);
+      float crest=exp(-pow(abs(t-.22)*15.,2.))*smoothstep(.29,.76,streak);
+      float bubbles=smoothstep(.44,.79,.42*eddy+.33*chop+.25*streak);
+      float foam=smoothstep(.52,.97,t)*smoothstep(.34,.72,streak*.58+fine*.42)+.41*crest+.63*bubbles;
       float detail=clamp(broad*.24+streak*.42+fine*.34,0.,1.);
-      vec3 deep=mix(vec3(.028,.095,.12),vec3(.10,.25,.27),broad);
+      vec3 deep=mix(vec3(.036,.09,.106),vec3(.14,.26,.28),broad);
       vec3 col=mix(deep,vec3(.72,.84,.84),clamp(threads*.34+foam*.44+detail*.10,0.,.84));
-      float alpha=coverage*(.58+.12*brokenFlow+.15*foam);
-      gl_FragColor=vec4(col,alpha);
+      float gaps=smoothstep(.08,.46,detail+.12*(1.-t)+.19*(chop-.5));
+      float alpha=coverage*(.55+.29*brokenFlow+.14*foam)*gaps;
+      float spray=smoothstep(.22,.85,t)*smoothstep(.37,.69,detail);
+      col+=vec3(.45,.55,.59)*spray;
+      col*=mix(vec3(1.),vec3(.36,.47,.66),night);
+      gl_FragColor=vec4(col,alpha*(.73+.27*brokenFlow)+coverage*spray*.19);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,
@@ -378,12 +415,12 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
   sheet.name = 'Waterfall flow sheets';
   scene.add(sheet);
   const foamMat = new T.ShaderMaterial({
-    uniforms: { clock },
+    uniforms: { clock, night },
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
     vertexShader: `varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 q;uniform float clock;${noise}
+    fragmentShader: `varying vec2 q;uniform float clock, night;${noise}
       void main(){float r=length(vec2(q.x*1.15,q.y*.72));
       float broad=noise2(q*4.8+vec2(clock*.17,-clock*.25));
       float detail=noise2(q*18.+vec2(-clock*.44,clock*.2));
@@ -391,7 +428,9 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
       float envelope=1.-smoothstep(.08,1.12,r);
       float broken=smoothstep(.11,.38,detail);
       vec3 color=mix(vec3(.3,.57,.57),vec3(.92,.98,.96),froth);
-      gl_FragColor=vec4(color,envelope*(.12+.58*froth)*broken);
+      float wave=pow(max(0.,cos(r*33.-clock*5.+broad*3.)),5.);
+      color*=mix(vec3(1.),vec3(.36,.47,.67),night);
+      gl_FragColor=vec4(color,envelope*(.72+.28*wave)*(.12+.58*froth)*broken);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -405,15 +444,15 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
   const mist = new T.Points(
     drops,
     new T.ShaderMaterial({
-      uniforms: { clock },
+      uniforms: { clock, night },
       transparent: true,
       depthWrite: false,
-      vertexShader: `attribute vec4 seed;uniform float clock;varying float fade;void main(){
+      vertexShader: `attribute vec4 seed;uniform float clock, night;varying float fade;void main(){
       float life=fract(clock*(.57+seed.y*.77)+seed.x);
       vec3 p=position; p.xz+=vec2(seed.z-.53,seed.w-.5)*life*2.15;
       p.y+=life*(1.-life)*(1.1+2.8*seed.w)+life*.32;vec4 eye=modelViewMatrix*vec4(p,1.);
-      fade=sin(life*3.14159)*(.34+.42*seed.x);
-      gl_Position=projectionMatrix*eye;gl_PointSize=clamp((70.+life*110.)/max(.1,-eye.z),1.,64.);
+      fade=sin(life*3.14159)*(.17+.36*seed.x);
+      gl_Position=projectionMatrix*eye;gl_PointSize=clamp((15.+life*52.)/max(.1,-eye.z),1.,22.);
     }`,
       fragmentShader: `varying float fade;void main(){float a=max(0.,1.-length(gl_PointCoord-.5)*2.);
       gl_FragColor=vec4(.86,.96,.93,a*a*fade);
@@ -425,9 +464,11 @@ function cascades(scene: T.Scene, terrain: RiverTerrain, clock: { value: number 
 }
 export function buildWater(scene: T.Scene, terrain: RiverTerrain) {
   const clock = { value: 0 };
-  river(scene, terrain, clock);
-  cascades(scene, terrain, clock);
-  return (elapsed: number) => {
+  const night = { value: 1 };
+  river(scene, terrain, clock, night);
+  cascades(scene, terrain, clock, night);
+  return (elapsed: number, phase: number) => {
+    night.value = phase;
     clock.value = elapsed;
   };
 }

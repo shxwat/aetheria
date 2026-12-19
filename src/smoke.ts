@@ -99,7 +99,7 @@ export function chimneySmoke(scene: T.Scene, chimneys: T.Vector3[]) {
       mvPosition.xy+=rot*position.xy*size;
       gl_Position=projectionMatrix*mvPosition;
       vUv=uv;vLife=life;
-      vAlpha=smoothstep(0.,.06,life)*(1.-smoothstep(.25,1.,life))*.33;
+      vAlpha=smoothstep(0.,.06,life)*(1.-smoothstep(.25,1.,life))*.17;
       #include <fog_vertex>
     }`,
     fragmentShader: `uniform sampler2D map;varying vec2 vUv;varying float vAlpha,vLife;

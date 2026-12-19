@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { groundHeight, riverX } from './landscape';
+import { groundHeight, riverX } from './terrain';
 export type XZ = [number, number];
 export const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 export const treeSite = { x: 44, z: -44 },
@@ -195,8 +195,8 @@ place('keep', 20, -51, 0, 1.15, 14, 9, 15);
 for (const [x, z, s] of [
   [11, -51, 1],
   [29, -51, 0.95],
-  [14, -57, 1.2],
-  [25, -57, 1.82],
+  [14, -59.3, 1.2],
+  [25, -60.4, 1.82],
   [9, -45, 0.72],
   [31, -45, 0.72],
   [19, -63, 2.35],

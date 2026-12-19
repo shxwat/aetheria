@@ -68,7 +68,7 @@ export function addTerrain(
     uv.setXY(i, x * 0.28, z * 0.28);
     const col = new T.Color().setRGB(0.38 + 0.22 * t, 0.84 + 0.22 * t, 0.3 + 0.14 * t);
     cs.push(col.r, col.g, col.b);
-    samples.push(Math.max(stone, bank), x * 0.2 + z * 0.23, y * 0.24 + z * 0.08);
+    samples.push(Math.max(stone, bank), y, Math.abs(dx) / (Math.abs(dx) + Math.abs(dz) + 0.001));
   }
   g.setAttribute('color', new T.Float32BufferAttribute(cs, 3));
   g.setAttribute('geology', new T.Float32BufferAttribute(samples, 3));
@@ -95,7 +95,10 @@ export function addTerrain(
         '#include <map_fragment>',
         `
       vec4 grass=texture2D(map,vMapUv);vec4 turf=texture2D(scree,vMapUv*.28+vec2(.27,.13));
-      vec3 grit=texture2D(rock,landSample.yz).rgb;
+      // Project cliff detail along the steeper slope instead of stretching grass vertically.
+      float cliffY=landSample.y*.24;
+      vec3 grit=mix(texture2D(rock,vec2(vMapUv.x,cliffY)).rgb,
+        texture2D(rock,vec2(vMapUv.y,cliffY)).rgb,smoothstep(.28,.72,landSample.z));
       diffuseColor.rgb*=mix(grass.rgb*1.65+turf.rgb*.28,grit*1.24,landSample.x);
     `,
       );
@@ -123,16 +126,24 @@ function alpHeight(x: number, z: number) {
   const height =
     range * (crest + 12 * (spur - 0.5) + 11 * (w - 0.5)) +
     behind * (35 + 17 * Math.sin(ang * 9 + 0.3) + 10 * Math.cos(ang * 19) + 15 * (w - 0.5));
-  return -3 + height + 7 * (fbm(x * 0.12, z * 0.12) - 0.42) * (range + behind);
+  // Long gullies taper towards the foothills, with smaller ribs crossing the crest.
+  const gully = Math.abs(2 * noise(x * 0.084 + w * 3, z * 0.09 + w * 2) - 1);
+  const brokenRock = fbm(x * 0.23, z * 0.23) - 0.45;
+  return (
+    -3 +
+    height +
+    (9 * (fbm(x * 0.12, z * 0.12) - 0.42) + 6 * brokenRock + 3.4 * (gully - 0.36)) *
+      (range + behind)
+  );
 }
 export function addMountains(scene: T.Scene) {
-  const segments = 640,
-    rows = 112,
+  const segments = 896,
+    rows = 152,
     vertices = [],
     colors = [],
     uv = [],
     indices = [];
-  const rock = new T.Color('#5e5f70'),
+  const rock = new T.Color('#777671'),
     forest = new T.Color('#2f5143'),
     ice = new T.Color('#ffffff'),
     temp = new T.Color();
@@ -147,7 +158,7 @@ export function addMountains(scene: T.Scene) {
       const sx = alpHeight(x + 0.5, z) - alpHeight(x - 0.5, z),
         sz = alpHeight(x, z + 0.5) - alpHeight(x, z - 0.5);
       const grade = Math.hypot(sx, sz);
-      const snow = smooth(30, 40, y + 9 * h - 7 * grade - 1.8 * sx + 2.3 * sz);
+      const snow = smooth(26, 37, y + 12 * h - 8 * grade - 1.8 * sx + 2.3 * sz);
       temp
         .copy(forest)
         .lerp(rock, smooth(13, 26, y + grade * 2.2))
@@ -184,7 +195,7 @@ export function addMountains(scene: T.Scene) {
     s.fragmentShader = s.fragmentShader.replace(
       '#include <fog_fragment>',
       `float far=smoothstep(60.,240.,length(vViewPosition));
- gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*vec3(.78,.84,1.08)+vec3(.05,.06,.12),far*.85);
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*vec3(.78,.84,1.08)+vec3(.06,.085,.105),far*.85);
  #include <fog_fragment>`,
     );
   };

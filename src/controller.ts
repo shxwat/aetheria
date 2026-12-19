@@ -1,6 +1,6 @@
+import { TourPath, type TourPoint } from './tour';
 import {
   Box3,
-  CatmullRomCurve3,
   Euler,
   MathUtils,
   Object3D,
@@ -21,11 +21,6 @@ export interface ExplorerState {
   paused: boolean;
   prompt: string;
   shot: string;
-}
-export interface TourPoint {
-  position: Vector3;
-  target?: Vector3;
-  label: string;
 }
 export interface Interaction {
   position: Vector3;
@@ -96,12 +91,11 @@ export class Explorer {
   private readonly direction = new Vector3();
   private readonly stepDelta = new Vector3();
   private readonly viewGoal = new Vector3();
-  private readonly curve: CatmullRomCurve3;
-  private readonly gaze: CatmullRomCurve3;
-  private readonly knotTimes = [0];
+  private readonly path: TourPath;
   private readonly disposeEvents = new AbortController();
   private readonly pointer = new Vector2();
   private drag = -1;
+  private arrivalTime = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 8 : 0;
   private suppressPause = false;
   private lastShot = -1;
   private jumping = false;
@@ -119,37 +113,14 @@ export class Explorer {
     readonly canvas: HTMLCanvasElement,
     readonly config: ExplorerConfig,
   ) {
-    if (config.tour.length < 2) throw new Error('A cinematic path requires at least two points.');
     this.tree.maxLevel = 7;
     this.tree.trianglesPerLeaf = 20;
     this.tree.fromGraphNode(config.collider);
-    this.curve = new CatmullRomCurve3(config.tour.map((p) => p.position));
-    const targets = config.tour.map(
-      (p, i, a) =>
-        p.target ??
-        p.position.clone().add(
-          a[Math.min(a.length - 1, i + 1)].position
-            .clone()
-            .sub(a[Math.max(i - 1, 0)].position)
-            .normalize()
-            .multiplyScalar(6),
-        ),
-    );
-    this.gaze = new CatmullRomCurve3(targets);
-    for (let i = 1; i < config.tour.length; ++i) {
-      let length = 0;
-      let previous = config.tour[i - 1].position;
-      for (let j = 1; j <= 20; j++) {
-        const current = this.curve.getPoint((i - 1 + j / 20) / (config.tour.length - 1));
-        length += current.distanceTo(previous);
-        previous = current;
-      }
-      const floor = this.floorBelow(config.tour[i].position);
-      const altitude = floor ? config.tour[i].position.y - floor.position.y : 10;
-      const speed = MathUtils.lerp(2.9, 12, MathUtils.smoothstep(altitude, 2, 22));
-      this.knotTimes.push(this.knotTimes[i - 1] + Math.max(1.35, length / speed));
-    }
-    this.tourDuration = this.knotTimes.at(-1)!;
+    this.path = new TourPath(config.tour, (p) => {
+      const hit = this.floorBelow(p);
+      return hit ? hit.position.y : undefined;
+    });
+    this.tourDuration = this.path.duration;
     this.teleport(config.spawn);
     this.faceSpawn();
     this.orbitTarget.copy(config.overview.target);
@@ -202,6 +173,7 @@ export class Explorer {
       'keydown',
       (event) => {
         if (
+          this.paused ||
           !ownedKeys.has(event.code) ||
           event.ctrlKey ||
           event.metaKey ||
@@ -227,7 +199,6 @@ export class Explorer {
           else this.walk();
           return;
         }
-        if (this.paused) return;
         if (
           this.mode === 'tour' &&
           (WALK_KEYS.has(event.code) ||
@@ -245,6 +216,7 @@ export class Explorer {
           return;
         }
         if (this.mode === 'walk' && event.code === 'Space') this.pendingJump = true;
+        this.arrivalTime = 8;
         this.keys.add(event.code);
       },
       options,
@@ -260,6 +232,7 @@ export class Explorer {
           return;
         }
         if (this.mode === 'walk') this.lock();
+        this.arrivalTime = 8;
         this.drag = e.button;
         this.pointer.set(e.clientX, e.clientY);
         if (!document.pointerLockElement) this.canvas.setPointerCapture(e.pointerId);
@@ -297,6 +270,7 @@ export class Explorer {
       (e) => {
         if (this.mode !== 'aerial' || this.paused) return;
         e.preventDefault();
+        this.arrivalTime = 8;
         this.orbit.radius = MathUtils.clamp(
           this.orbit.radius * Math.exp(MathUtils.clamp(e.deltaY, -160, 160) * 0.0018),
           3,
@@ -356,6 +330,14 @@ export class Explorer {
     this.pendingJump = false;
     this.jumping = false;
   }
+  visitPalace() {
+    this.teleport(new Vector3(20, 13.18, -33.65));
+    this.yawPitch.set(0.04, 0, 0, 'YXZ');
+    this.camera.quaternion.setFromEuler(this.yawPitch);
+    this.walk();
+    this.blend = undefined;
+    this.walkView(1);
+  }
   reset() {
     this.teleport(this.config.spawn);
     this.faceSpawn();
@@ -403,6 +385,7 @@ export class Explorer {
     return landing;
   }
   walk() {
+    this.arrivalTime = 8;
     const prior = this.mode;
     if (prior === 'tour') {
       this.teleport(this.tourLanding());
@@ -435,6 +418,7 @@ export class Explorer {
     this.emit();
   }
   startTour() {
+    this.arrivalTime = 8;
     this.transition(this.camera.position.distanceTo(this.config.tour[0].position));
     this.mode = 'tour';
     this.paused = false;
@@ -445,18 +429,7 @@ export class Explorer {
     this.emit();
   }
   sampleTour(progress: number) {
-    const time = MathUtils.clamp(progress, 0, 1) * this.tourDuration;
-    let i = 0;
-    while (i < this.knotTimes.length - 2 && this.knotTimes[i + 1] <= time) i++;
-    const frac = (time - this.knotTimes[i]) / (this.knotTimes[i + 1] - this.knotTimes[i]);
-    const t = MathUtils.clamp((i + frac) / (this.knotTimes.length - 1), 0, 1);
-    const index = frac >= 0.999999 ? i + 1 : i;
-    return {
-      position: this.curve.getPoint(t),
-      target: this.gaze.getPoint(t),
-      label: this.config.tour[index].label,
-      index,
-    };
+    return this.path.sample(progress);
   }
   private nearest() {
     if (this.mode !== 'walk' || this.paused) return;
@@ -608,6 +581,13 @@ export class Explorer {
     this.camera.quaternion.slerp(this.walkRotation, damp(dt, 35));
   }
   private aerialView(dt: number) {
+    // A gentle dolly from the poster composition. Input takes over immediately.
+    if (this.arrivalTime < 8) {
+      this.arrivalTime += dt;
+      const ease = 1 - MathUtils.smoothstep(this.arrivalTime, 0, 8);
+      this.orbit.radius -= dt * 1.2 * ease;
+      this.orbit.theta += dt * 0.009 * ease;
+    }
     const forward = this.axis('KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'),
       strafe = this.axis('KeyD', 'KeyA', 'ArrowRight', 'ArrowLeft');
     const theta = this.orbit.theta;

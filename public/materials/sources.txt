@@ -7,3 +7,7 @@ Slate tiles: https://polyhaven.com/a/roof_slates_02
 Limewash: https://polyhaven.com/a/rough_plaster_brick_04
 Paving: https://polyhaven.com/a/mossy_cobblestone
 Botanical foliage atlases: generated for Aetheria with OpenAI image generation; sources are art/foliage-leaf-atlas-source.png and art/foliage-atlas-source.png. Run art/build_botanical_atlas.py to rebuild the close and distance foliage maps.
+Daylight panorama and lighting: https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Interior stone: https://polyhaven.com/a/marble_01
+Cabinetry: https://polyhaven.com/a/oak_veneer_01
+Woven relief: https://polyhaven.com/a/fabric_pattern_07
